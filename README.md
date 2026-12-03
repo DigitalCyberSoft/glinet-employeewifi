@@ -8,22 +8,23 @@ The employee page (`/wifi`):
 
 <p align="center">
   <img src="docs/screenshots/wifi-login.png" width="32%" alt="Password gate" />
-  <img src="docs/screenshots/wifi-networks.png" width="32%" alt="Pick a network" />
-  <img src="docs/screenshots/wifi-connect.png" width="32%" alt="Connect" />
+  <img src="docs/screenshots/wifi-networks.png" width="32%" alt="Pick a network, or type a hidden one under Other network" />
+  <img src="docs/screenshots/wifi-connect.png" width="32%" alt="Connect, with a show-password button" />
 </p>
 
-In dark mode — the connected network is marked and pinned to the top, saved networks are
-flagged, signal shows in dBm, and live device status (temperature, CPU load, battery) sits
-in the header:
+In dark mode, connected to a network that still wants its web sign-in: the page says so and
+links to it. The connected network is marked and pinned to the top, saved networks are
+flagged, signal shows in dBm, the admin's message sits on top, and live device status
+(temperature, CPU load, battery) is in the header:
 
 <p align="center">
-  <img src="docs/screenshots/wifi-status.png" width="66%" alt="Employee page in dark mode: the connected network marked and pinned, saved networks flagged, signal in dBm, a Disconnect button, and the device-status widget" />
+  <img src="docs/screenshots/wifi-status.png" width="66%" alt="Employee page in dark mode: admin message banner, web sign-in notice, the connected network marked and pinned, saved networks flagged, signal in dBm, Disconnect and Other network buttons, and the device-status widget" />
 </p>
 
 The admin page — a native entry in the GL.iNet admin (Applications → Employee WiFi):
 
 <p align="center">
-  <img src="docs/screenshots/admin-page.png" width="92%" alt="Admin settings page inside the GL.iNet admin UI" />
+  <img src="docs/screenshots/admin-page.png" width="92%" alt="Admin settings page inside the GL.iNet admin UI: generated employee password, no-password switch, camouflage, open-automatically switch, message banner" />
 </p>
 
 ## What it does
@@ -33,12 +34,25 @@ The admin page — a native entry in the GL.iNet admin (Applications → Employe
   and a **Disconnect** button drops the uplink.
 - **Remembers networks you join.** A network you've connected to shows a **Saved** badge,
   sorts to the top, and reconnects in one tap — no re-entering its password. (Saving happens
-  only after the connection actually succeeds, so a wrong password is never stored.)
+  only after the connection actually succeeds, so a wrong password is never stored.) If a
+  saved password stops working, the page asks for the new one.
+- **Opens by itself when the router is offline.** Join the router's WiFi while it has no
+  internet and your phone or laptop shows "Sign in to network", which opens the employee page.
+  No address to remember. It stops the moment the router is online, so a hotel's or venue's
+  own sign-in page still comes up normally. (Devices set to a fixed private-DNS or
+  DNS-over-HTTPS provider skip this prompt; `http://<router address>/wifi` always works.)
+- **Says what happened.** A join that doesn't go through shows an error instead of
+  "Connecting…" forever, with the reason where the router reports one (wrong password, out
+  of range, no address); a wrong password brings the password prompt straight back. When the
+  network you joined needs a web sign-in, the page says so and offers a button to open it.
+- **Hidden networks:** "Other network…" lets you type the name of a network that doesn't
+  broadcast it.
+- Long network lists get a filter box, and the password field has a show-password button.
 - Shows live **device status** on that page: temperature, battery level and charging state,
   and CPU load (each appears only where the hardware reports it).
 - Adds an **Employee WiFi** page in the router admin (Applications) where you set the
-  employee password, turn the password off, toggle camouflage, and set an optional
-  **message banner** for the employee page.
+  employee password, turn the password off, toggle camouflage, switch the automatic opening
+  off, and set an optional **message banner** for the employee page.
 - Joins the chosen network as the router's uplink (repeater) with camouflage on.
 - That's the whole feature. No band selection, no channels, no advanced WiFi settings.
 
@@ -78,6 +92,8 @@ Open **Applications → Employee WiFi**:
   to staff, or replace it with your own.
 - **No password required** for trusted setups (this also skips the generated password).
 - **Camouflage** on by default (hidden behind a disguised MAC), where the device supports it.
+- **Open the employee page automatically** on by default; switch it off if you'd rather
+  staff always type the address.
 - An optional **message banner**: type a short note and choose who sees it on the employee
   page (everyone, only before login, or only after login).
 
@@ -92,9 +108,11 @@ Open **Applications → Employee WiFi**:
 
 - **No build toolchain.** Lua + a little hand-written JS + JSON, packaged with `tar`/`gzip`.
   Rebuild with `./pkg/build.sh` — no npm, no webpack, no cross-compiler.
-- A **~36 KB** package, **no background process**.
+- A **~43 KB** package, **no background process** (auto-open runs only when a network
+  interface changes).
 - **Survives firmware updates**: the package keeps its own files and settings across a
-  "keep settings" flash.
+  "keep settings" flash, and the networks you've saved stay saved (they live in the router's
+  own repeater settings, which a "keep settings" flash carries over).
 
 ## Security in one paragraph
 
@@ -104,4 +122,7 @@ install, minimum 8 characters), a short-lived token, login rate-limiting, a CSRF
 strict input validation. Employee actions can only scan and join a network, never the
 router's advanced settings or admin RPC. The page also reads basic device status
 (temperature, battery, CPU load) for display only; this exposes no settings and no
-credentials. Use "no password required" only on networks you trust.
+credentials. Use "no password required" only on networks you trust. Auto-open only changes
+DNS while the router has no uplink: it answers the operating systems' connectivity-check
+hostnames with the router's own address, and removes that answer as soon as any uplink has an
+address. Nothing else is redirected, and the employee page keeps its password gate.
