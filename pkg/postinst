@@ -23,23 +23,9 @@ if ! nginx -t -q; then
 	fail "the nginx config fails 'nginx -t' even without this package; fix that first"
 fi
 
-# 1b. On FIRST install only, seed a random employee-page password so the page is never left
-#     open with no/default credentials. Guarded by an 'initialized' flag (survives upgrades
-#     as a conffile) AND an empty emp_password, so an upgrade never overwrites a real setting.
-#     Also skipped when no_password='1': the admin has deliberately made the page passwordless,
-#     so a generated password would be pointless clutter. Stored as plaintext for the admin
-#     page to display and hand out; the Lua backend hashes it on first use. The admin can
-#     replace it any time (which clears the plaintext).
-if [ "$(uci -q get empwifi.global.initialized)" != "1" ] \
-   && [ -z "$(uci -q get empwifi.global.emp_password)" ] \
-   && [ "$(uci -q get empwifi.global.no_password)" != "1" ]; then
-	pw="$(tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789' < /dev/urandom | head -c 10)"
-	[ -n "$pw" ] || pw="$(head -c 8 /dev/urandom | md5sum | head -c 10)"   # fallback, never blank
-	uci -q set empwifi.global='empwifi'
-	uci set empwifi.global.emp_password_plain="$pw"
-	uci set empwifi.global.initialized='1'
-	uci commit empwifi
-fi
+# No employee password is created here: a fresh install starts with no_password='1' (see
+# /etc/config/empwifi), and the admin sets a password on the Employee WiFi page when wanted.
+# Upgrades keep the existing config file, so an install that has a password keeps it.
 
 # 2. Register the employee methods as no-auth so the public /wifi page can reach them
 #    without an admin session (the methods enforce the employee password inside Lua).

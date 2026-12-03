@@ -121,15 +121,35 @@
   .banner.ok { background: var(--success-background); color: var(--success); }
   .banner.err { background: var(--error-background); color: var(--error); }
   .banner.info { background: var(--primary-background); color: var(--primary); }
-  .banner a { color: inherit; font-weight: 600; margin-left: 6px; white-space: nowrap; }
   .hide { display: none !important; }
   .center { text-align: center; }
   .spin { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--divider);
     border-top-color: var(--primary); border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -3px; }
   @keyframes sp { to { transform: rotate(360deg); } }
-  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center;
+  .modal-bg { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: center;
     justify-content: center; padding: 20px; }
   .modal { background: var(--background-card); border-radius: 10px; padding: 22px; width: 100%; max-width: 400px; }
+  /* Bottom popup: the joined network (hotel, venue) wants its own web sign-in before the
+     internet works. Fixed to the bottom with one big button, so it can't be missed. */
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center;
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom)); pointer-events: none; }
+  .sheet .inner { position: relative; pointer-events: auto; width: 100%; max-width: 456px; padding: 16px 16px 14px;
+    background: var(--background-card); border: 2px solid var(--primary); border-radius: 14px;
+    box-shadow: 0 6px 32px rgba(0,0,0,.28); animation: sheet-in .3s ease-out; }
+  .sheet h3 { display: flex; align-items: center; gap: 8px; margin: 0 30px 6px 0; font-size: 16px; color: var(--text-title); }
+  .sheet h3 svg { flex: none; color: var(--primary); }
+  .sheet p { margin: 0 0 12px; font-size: 13px; line-height: 1.5; color: var(--text-weak); }
+  .sheet a.cta { display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 8px;
+    background: var(--primary); color: #fff; font-size: 16px; font-weight: 700; text-decoration: none;
+    animation: cta-pulse 2s ease-in-out infinite; }
+  .sheet a.cta:hover { background: var(--primary-hover); }
+  .sheet .x { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; padding: 0; border: none;
+    background: transparent; color: var(--text-hint); font-size: 22px; line-height: 1; cursor: pointer; }
+  @keyframes sheet-in { from { transform: translateY(110%); } to { transform: none; } }
+  @keyframes cta-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(82,114,247,.6); } 50% { box-shadow: 0 0 0 8px rgba(82,114,247,0); } }
+  @media (prefers-reduced-motion: reduce) { .sheet .inner, .sheet a.cta { animation: none; } }
+  /* keep the end of the network list reachable above the popup */
+  body.sheet-open .wrap { padding-bottom: 220px; }
 </style>
 </head>
 <body>
@@ -168,16 +188,29 @@
         <button class="ghost" id="scanBtn" data-i18n="rescan">Rescan</button>
       </div>
     </div>
-    <!-- The joined network wants a web sign-in (hotel/venue portal). Any plain-http page
-         triggers it; neverssl.com exists for exactly this and never redirects to https. -->
-    <div id="portalNote" class="banner info hide" style="margin:14px 0 0">
-      <span data-i18n="portal_needed">This network needs a web sign-in.</span><a href="http://neverssl.com/" data-i18n="portal_open">Open sign-in page</a>
-    </div>
     <input id="filter" class="hide" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-ph="filter_networks" placeholder="Filter networks…" />
     <div id="scanState" class="muted center hide" style="padding:20px 0"><span class="spin"></span> <span data-i18n="scanning">Scanning&hellip;</span></div>
     <ul class="aps" id="aps"></ul>
     <!-- networks that hide their name never appear in the list; join them by typing it -->
     <button class="linkbtn" id="otherBtn" data-i18n="other_network">Other network…</button>
+  </div>
+</div>
+
+<!-- The joined network wants a web sign-in (hotel/venue portal): bottom popup, see .sheet.
+     Any plain-http page triggers that sign-in; neverssl.com exists for exactly this and
+     never redirects to https. -->
+<div id="portalNote" class="sheet hide" role="alertdialog" aria-labelledby="portalTitle" aria-describedby="portalWhy">
+  <div class="inner">
+    <button type="button" class="x" id="portalClose" data-i18n-aria="close" aria-label="Close">&times;</button>
+    <h3>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>
+      </svg>
+      <span id="portalTitle">Sign in to this network</span>
+    </h3>
+    <p id="portalWhy"><span data-i18n="portal_needed">This network needs a web sign-in.</span>
+      <span data-i18n="portal_why">Accept its terms or enter its access code on the sign-in page, then the internet works.</span></p>
+    <a class="cta" href="http://neverssl.com/" data-i18n="portal_open">Open sign-in page</a>
   </div>
 </div>
 
@@ -219,6 +252,7 @@
   var lastJoin = null;     // {ssid,key} of the in-flight join, used to persist on success
   var joinSeq = 0;         // bumped per join, so polling for an older join stops when a newer one starts
   var filterText = "";     // network-list filter (the box appears once the list is long)
+  var portalDismissed = null; // SSID whose sign-in popup was closed; back once its portal clears and returns
 
   // i18n: the admin view is translated via GL's i18n JSON; this standalone page carries its
   // own dictionary. %s markers are filled by fmt(). Static HTML text is tagged data-i18n and
@@ -270,6 +304,10 @@
       hide_password: "Hide password",
       portal_needed: "This network needs a web sign-in.",
       portal_open: "Open sign-in page",
+      portal_title: "Sign in to %s",
+      portal_title_any: "Sign in to this network",
+      portal_why: "Accept its terms or enter its access code on the sign-in page, then the internet works.",
+      close: "Close",
       other_network: "Other network…",
       network_name: "Network name",
       password_if_any: "Password (leave empty if none)",
@@ -323,6 +361,10 @@
       hide_password: "Passwort verbergen",
       portal_needed: "Dieses Netzwerk erfordert eine Anmeldung im Browser.",
       portal_open: "Anmeldeseite öffnen",
+      portal_title: "Bei %s anmelden",
+      portal_title_any: "Bei diesem Netzwerk anmelden",
+      portal_why: "Akzeptieren Sie auf der Anmeldeseite die Nutzungsbedingungen oder geben Sie den Zugangscode ein, dann funktioniert das Internet.",
+      close: "Schließen",
       other_network: "Anderes Netzwerk…",
       network_name: "Netzwerkname",
       password_if_any: "Passwort (leer lassen, falls keines)",
@@ -376,6 +418,10 @@
       hide_password: "Ocultar contraseña",
       portal_needed: "Esta red requiere iniciar sesión en el navegador.",
       portal_open: "Abrir página de acceso",
+      portal_title: "Inicie sesión en %s",
+      portal_title_any: "Inicie sesión en esta red",
+      portal_why: "Acepte las condiciones o introduzca el código de acceso en la página de acceso y después funcionará Internet.",
+      close: "Cerrar",
       other_network: "Otra red…",
       network_name: "Nombre de la red",
       password_if_any: "Contraseña (déjela vacía si no tiene)",
@@ -429,6 +475,10 @@
       hide_password: "Nascondi password",
       portal_needed: "Questa rete richiede l'accesso tramite browser.",
       portal_open: "Apri pagina di accesso",
+      portal_title: "Accedi a %s",
+      portal_title_any: "Accedi a questa rete",
+      portal_why: "Accetta le condizioni o inserisci il codice di accesso nella pagina di accesso, poi Internet funzionerà.",
+      close: "Chiudi",
       other_network: "Altra rete…",
       network_name: "Nome della rete",
       password_if_any: "Password (lascia vuoto se non c'è)",
@@ -482,6 +532,10 @@
       hide_password: "パスワードを隠す",
       portal_needed: "このネットワークはブラウザでのサインインが必要です。",
       portal_open: "サインインページを開く",
+      portal_title: "%s にサインイン",
+      portal_title_any: "このネットワークにサインイン",
+      portal_why: "サインインページで利用規約に同意するか、アクセスコードを入力すると、インターネットが使えるようになります。",
+      close: "閉じる",
       other_network: "その他のネットワーク…",
       network_name: "ネットワーク名",
       password_if_any: "パスワード（ない場合は空欄）",
@@ -535,6 +589,10 @@
       hide_password: "隐藏密码",
       portal_needed: "此网络需要在浏览器中登录。",
       portal_open: "打开登录页面",
+      portal_title: "登录 %s",
+      portal_title_any: "登录此网络",
+      portal_why: "在登录页面接受条款或输入访问码后，即可上网。",
+      close: "关闭",
       other_network: "其他网络…",
       network_name: "网络名称",
       password_if_any: "密码（如无请留空）",
@@ -588,6 +646,10 @@
       hide_password: "隱藏密碼",
       portal_needed: "此網路需要在瀏覽器中登入。",
       portal_open: "開啟登入頁面",
+      portal_title: "登入 %s",
+      portal_title_any: "登入此網路",
+      portal_why: "在登入頁面接受條款或輸入存取碼後，即可上網。",
+      close: "關閉",
       other_network: "其他網路…",
       network_name: "網路名稱",
       password_if_any: "密碼（若無請留空）",
@@ -624,10 +686,20 @@
     var ph = document.querySelectorAll("[data-i18n-ph]");
     for (var j = 0; j < ph.length; j++)
       ph[j].placeholder = t(ph[j].getAttribute("data-i18n-ph"));
+    var ar = document.querySelectorAll("[data-i18n-aria]");
+    for (var k = 0; k < ar.length; k++)
+      ar[k].setAttribute("aria-label", t(ar[k].getAttribute("data-i18n-aria")));
   }
 
   function $(id) { return document.getElementById(id); }
   function show(id, on) { $(id).classList.toggle("hide", !on); }
+
+  // bottom popup for a network that wants its own web sign-in (see .sheet)
+  function setPortalSheet(on) {
+    if (on) $("portalTitle").textContent = connectedSsid ? fmt(t("portal_title"), connectedSsid) : t("portal_title_any");
+    show("portalNote", on);
+    document.body.classList.toggle("sheet-open", on);
+  }
 
   function banner(kind, msg) {
     var b = $("banner");
@@ -766,6 +838,7 @@
 
   function gotoLogin(msg) {
     show("login", true); show("main", false);
+    setPortalSheet(false);
     if (msg) banner("info", msg);
     setTimeout(function () { $("pw").focus(); }, 50);
   }
@@ -801,7 +874,11 @@
       $("statusLine").textContent = t("choose");
     }
     show("disconnectBtn", conn && canDisconnect);
-    show("portalNote", conn && s.portal === true);
+    // The joined network wants its own web sign-in: popup until that clears. Closing it hides
+    // it for this sign-in only; it comes back if the portal clears and returns.
+    var portal = conn && s.portal === true;
+    if (!portal) portalDismissed = null;
+    setPortalSheet(portal && portalDismissed !== connectedSsid);
     renderList();
   }
 
@@ -1073,6 +1150,7 @@
   $("mKey").addEventListener("keydown", function (e) { if (e.key === "Enter") submitModal(); });
   $("mSsid").addEventListener("keydown", function (e) { if (e.key === "Enter") $("mKey").focus(); });
   $("otherBtn").onclick = openOtherModal;
+  $("portalClose").onclick = function () { portalDismissed = connectedSsid; setPortalSheet(false); };
   $("mEye").onclick = function () { setKeyVisible($("mKey").type === "password"); $("mKey").focus(); };
   $("filter").addEventListener("input", function () { filterText = this.value; renderList(); });
 

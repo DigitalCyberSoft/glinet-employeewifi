@@ -520,22 +520,39 @@ function M.emp_remember(args)
     return { saved = true }
 end
 
--- CPU temperature from thermal-zone sysfs (millidegrees C). Prefer a zone whose type names
--- "cpu"; else the first present zone. Returns an integer degC, or nil if unreadable.
-local function cpu_temp()
-    local zone
-    for z = 0, 9 do
-        local ty = read_file("/sys/class/thermal/thermal_zone" .. z .. "/type")
-        if not ty then break end
-        if zone == nil then zone = z end                            -- fallback: first zone
-        if ty:lower():find("cpu", 1, true) then zone = z; break end -- prefer a cpu zone
-    end
-    if zone == nil then return nil end
-    local raw = read_file("/sys/class/thermal/thermal_zone" .. zone .. "/temp")
+-- One thermal zone's reading in degC, or nil when unreadable or implausible: a sensor that is
+-- off reports a placeholder (the GL-E5800's radio zones read -273000, i.e. absolute zero).
+local function zone_temp(z)
+    local raw = read_file("/sys/class/thermal/thermal_zone" .. z .. "/temp")
     local n = raw and tonumber(raw:match("%-?%d+"))
     if not n then return nil end
     if n >= 1000 or n <= -1000 then n = n / 1000 end                -- millidegrees -> degrees
-    return math.floor(n + 0.5)
+    if n < 1 or n > 150 then return nil end
+    return n
+end
+
+-- CPU temperature from thermal-zone sysfs: the hottest zone whose type names "cpu" (the
+-- GL-E5800 has 39 zones; its CPU ones, cpuss-0..3, are zones 15-18), else the first other
+-- zone with a plausible reading. Returns an integer degC, or nil if there is none.
+local function cpu_temp()
+    local cpu, other = {}, {}
+    for z = 0, 255 do
+        local ty = read_file("/sys/class/thermal/thermal_zone" .. z .. "/type")
+        if not ty then break end
+        if ty:lower():find("cpu", 1, true) then cpu[#cpu + 1] = z else other[#other + 1] = z end
+    end
+    local best
+    for _, z in ipairs(cpu) do
+        local n = zone_temp(z)
+        if n and (best == nil or n > best) then best = n end
+    end
+    if best == nil then
+        for _, z in ipairs(other) do
+            best = zone_temp(z)
+            if best then break end
+        end
+    end
+    return best and math.floor(best + 0.5) or nil
 end
 
 -- No-auth device status + banner for the public /wifi page. CPU temp is a direct sysfs read;
