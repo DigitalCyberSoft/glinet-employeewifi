@@ -9,6 +9,20 @@ fail() { echo "empwifi: $1" >&2; exit 1; }
 [ -d /usr/lib/oui-httpd/rpc ]     || fail "oui rpc directory missing; aborting"
 [ -e /usr/lib/oui-httpd/rpc/repeater ] || fail "repeater backend missing; this device cannot run Employee WiFi"
 
+# 1a. Our nginx snippet (/wifi page + auto-open) must leave the nginx config valid. A reload
+#     refuses an invalid config and keeps serving the old one, so a bad snippet would only
+#     surface at the next restart or boot, as a router whose admin page no longer loads.
+#     Test before changing anything else; nginx prints the reason.
+SNIPPET=/etc/nginx/gl-conf.d/empwifi.conf
+if ! nginx -t -q; then
+	mv -f "$SNIPPET" /tmp/empwifi.conf.rejected || fail "nginx rejects the config and $SNIPPET could not be moved aside"
+	if nginx -t -q 2>/dev/null; then
+		fail "nginx rejects the /wifi snippet on this firmware (reason above; copy kept at /tmp/empwifi.conf.rejected). Nothing else was changed."
+	fi
+	mv -f /tmp/empwifi.conf.rejected "$SNIPPET"
+	fail "the nginx config fails 'nginx -t' even without this package; fix that first"
+fi
+
 # 1b. On FIRST install only, seed a random employee-page password so the page is never left
 #     open with no/default credentials. Guarded by an 'initialized' flag (survives upgrades
 #     as a conffile) AND an empty emp_password, so an upgrade never overwrites a real setting.
@@ -51,7 +65,14 @@ uci commit oui-httpd
 # 3. Reload nginx so fresh workers pick up the new no-auth methods (the no_auth_methods
 #    dict is a per-worker Lua upvalue) and the /wifi location. Use `nginx -s reload`
 #    (HUP -> graceful fresh workers); the init script's `reload` is a no-op on this
-#    firmware, and a full restart would drop the admin's session mid-install.
-nginx -s reload 2>/dev/null || /etc/init.d/nginx restart 2>/dev/null || true
+#    firmware, and a full restart would drop the admin's session mid-install. The config was
+#    tested in 1a, so the restart fallback only covers an nginx that was not running.
+nginx -s reload 2>/dev/null || /etc/init.d/nginx restart || fail "could not reload nginx; the /wifi page needs 'nginx -s reload' or a reboot"
+
+# 4. Auto-open: apply the current setting now; interface events keep it current afterwards.
+#    Not fatal: the page works without it, and the next interface event or dnsmasq restart
+#    applies it, so failing the whole install would only leave the package half-configured.
+sh /usr/share/empwifi/autoopen.sh reconcile ||
+	echo "empwifi: auto-open not applied yet (system log, tag empwifi); it applies at the next network change" >&2
 
 exit 0

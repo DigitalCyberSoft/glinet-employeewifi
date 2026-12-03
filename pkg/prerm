@@ -1,6 +1,12 @@
 #!/bin/sh
 [ -n "${IPKG_INSTROOT}" ] && exit 0
 
+# Drop the auto-open DNS override while autoopen.sh still exists. Left behind, it would keep
+# sending connectivity checks to this router after the handler is gone. Removal still goes
+# ahead if this fails (blocking uninstall would not help); /tmp/hosts is cleared at reboot.
+sh /usr/share/empwifi/autoopen.sh off ||
+	echo "empwifi: could not remove /tmp/hosts/empwifi; reboot or 'rm /tmp/hosts/empwifi' and reload dnsmasq" >&2
+
 # Remove the no-auth-methods section(s) we added, then reload nginx so the employee
 # methods stop being publicly callable. Re-query each pass: indices shift on delete.
 while uci -q show oui-httpd | grep -q "\.object='empwifi'"; do
@@ -9,6 +15,8 @@ while uci -q show oui-httpd | grep -q "\.object='empwifi'"; do
 	uci -q delete oui-httpd."$sec" || break
 done
 uci -q commit oui-httpd
+# A failed reload must not block removal; the registration is already gone from the config,
+# so the next nginx restart or reboot drops it from the running server too.
 nginx -s reload 2>/dev/null || true
 
 exit 0

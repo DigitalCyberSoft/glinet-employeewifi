@@ -14,3 +14,4 @@
 /www/i18n/gl-sdk4-ui-empwifiview.zh-tw.json
 /usr/share/empwifi/
 /lib/upgrade/keep.d/gl-employee-wifi
+/etc/hotplug.d/iface/99-empwifi

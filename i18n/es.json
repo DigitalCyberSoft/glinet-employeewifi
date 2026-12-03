@@ -28,6 +28,9 @@
         "password_too_short": "La contraseña debe tener al menos 8 caracteres.",
         "save_failed": "Error al guardar",
         "load_failed": "No se pudieron cargar los ajustes",
-        "err_need_password": "Establezca una contraseña o active \"No se requiere contraseña\"."
+        "err_need_password": "Establezca una contraseña o active \"No se requiere contraseña\".",
+        "auto_open": "Abrir la página de empleados automáticamente",
+        "auto_open_desc": "Mientras el router no tenga conexión a Internet, los teléfonos y portátiles que se conecten a su WiFi mostrarán el aviso «Iniciar sesión en la red», que abre la página de empleados. Se detiene en cuanto el router está en línea, para que la página de acceso del lugar siga funcionando.",
+        "auto_open_failed": "Guardado, pero la apertura automática aún no se pudo cambiar. Se aplicará en el próximo cambio de red."
     }
 }

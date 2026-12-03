@@ -14,6 +14,7 @@ local ubus = require "oui.ubus"
 local M = {}
 
 local CONFIG = "empwifi"
+local AUTOOPEN = "/usr/share/empwifi/autoopen.sh"
 local TOKEN_FILE = "/tmp/empwifi.session"
 local FAIL_FILE = "/tmp/empwifi.fail"
 local TOKEN_TTL = 3600
@@ -123,6 +124,19 @@ local function saved_ssids()
     return set
 end
 
+-- The network the repeater is connected to, or nil when it is not connected. repeater.get_status
+-- has the SSID at the top level on older firmware; 4.10.x (seen on a GL-E5800, 4.10.4) has it
+-- only under config.ssid.
+-- Why GL's repeater last failed to connect: the values it sets (repeater daemon on 4.10.4,
+-- reset at the start of every connect attempt). Anything else is not passed on.
+local FAIL_TYPES = { key = true, ["not-found"] = true, timeout = true, ["no-ip"] = true }
+
+local function connected_ssid(st)
+    if type(st) ~= "table" or not (st.state == 2 or st.state_s == "connected") then return nil end
+    if st.ssid ~= nil then return st.ssid end
+    return type(st.config) == "table" and st.config.ssid or nil
+end
+
 -- An auto-generated password is written as PLAINTEXT by postinst (the shell has no
 -- ngx.sha1_bin to hash with). On the first RPC touch, hash it into emp_password/pw_salt so
 -- login verifies normally. The plaintext is kept in emp_password_plain solely so the
@@ -223,13 +237,15 @@ function M.admin_get_config()
         camouflage_default = get("camouflage_default", "1") == "1",
         camouflage_supported = camouflage_supported(),
         banner_text = get("banner_text", ""),
-        banner_scope = get("banner_scope", "both")
+        banner_scope = get("banner_scope", "both"),
+        auto_open = get("auto_open", "1") ~= "0"
     }
 end
 
 function M.admin_set_config(args)
     args = args or {}
     local c = uci.cursor()
+    local auto_open_was = get("auto_open", "1") ~= "0"
 
     if not c:get(CONFIG, "global") then
         c:set(CONFIG, "global", "empwifi")
@@ -284,7 +300,20 @@ function M.admin_set_config(args)
         c:set(CONFIG, "global", "banner_scope", sc)
     end
 
+    if type(args.auto_open) == "boolean" then
+        c:set(CONFIG, "global", "auto_open", args.auto_open and "1" or "0")
+    end
+
     c:commit(CONFIG)
+
+    -- Apply an auto-open change now instead of at the next interface event. The setting is
+    -- saved either way; report it if the DNS override could not be brought in line with it.
+    if type(args.auto_open) == "boolean" and args.auto_open ~= auto_open_was then
+        local rc = os.execute("sh " .. AUTOOPEN .. " reconcile >/dev/null 2>&1")
+        if rc ~= 0 and rc ~= true then
+            return rpc.ERROR_CODE_INTERNAL_ERROR, "auto_open_failed"
+        end
+    end
     return M.admin_get_config()
 end
 
@@ -371,13 +400,20 @@ function M.emp_join(args)
         return rpc.ERROR_CODE_INVALID_PARAMS, "invalid_key"
     end
 
-    -- whitelist: only ssid/key/disguise reach the repeater. No advanced fields, ever.
+    -- whitelist: only ssid/key/manual/disguise reach the repeater. No advanced fields, ever.
     local connect_args = { ssid = args.ssid }
     if type(key) == "string" and #key > 0 then
         connect_args.key = key
     end
+    -- A name typed in by hand (hidden network). `manual` makes GL's repeater probe for the SSID
+    -- instead of expecting it in the scan results (4.10.4 sets its scan_ssid from it).
+    if args.hidden == true then
+        connect_args.manual = true
+    end
+    -- A boolean, not 1: 4.10.x checks it with validator.base(v, 'boolean') and rejects the
+    -- whole join otherwise ("invalid disguise"); older firmware only tests it for truth.
     if camouflage_supported() and get("camouflage_default", "1") == "1" then
-        connect_args.disguise = 1
+        connect_args.disguise = true
     end
 
     local res = rpc.call("repeater", "connect", connect_args)
@@ -392,14 +428,21 @@ function M.emp_status(args)
     if type(res) ~= "table" then return {} end
 
     -- repeater.get_status: state==2/state_s=="connected" when up; `connected` is an uptime
-    -- string; ip is under ipv4.ip. Normalise to a clean boolean for the page.
+    -- string; ip is under ipv4.ip. Normalise to a clean boolean for the page. The status also
+    -- carries the uplink's key (config.key), so only these fields are ever passed on.
+    local up = res.state == 2 or res.state_s == "connected"
     return {
-        connected = res.state == 2 or res.state_s == "connected" or false,
+        connected = up or false,
         state = res.state_s or res.state,
-        ssid = res.ssid,
+        ssid = connected_ssid(res),
         uptime = res.connected,
         signal = res.signal,
         ip = type(res.ipv4) == "table" and res.ipv4.ip or res.ip,
+        -- the joined network wants a web sign-in (hotel/venue portal). Reported by 4.10.4;
+        -- firmware that does not report it leaves this nil and the page shows nothing.
+        portal = up and res.portal == true or nil,
+        -- why the last join failed (wrong key, not found, no address, timeout), if reported
+        fail = FAIL_TYPES[res.fail_type] and res.fail_type or nil,
         -- lets the page show a Disconnect button only where the repeater supports it
         can_disconnect = disconnect_supported()
     }
@@ -443,9 +486,7 @@ function M.emp_remember(args)
     end
 
     -- Remember only what we are genuinely connected to right now.
-    local st = rpc.call("repeater", "get_status", {})
-    local up = type(st) == "table" and (st.state == 2 or st.state_s == "connected")
-    if not (up and st.ssid == args.ssid) then
+    if connected_ssid(rpc.call("repeater", "get_status", {})) ~= args.ssid then
         return { saved = false }
     end
 

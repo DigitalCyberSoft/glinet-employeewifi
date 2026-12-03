@@ -1,0 +1,10 @@
+#!/bin/sh
+# Employee WiFi auto-open: re-check whenever an interface changes state or address (see
+# /usr/share/empwifi/autoopen.sh). Backgrounded so netifd's other hotplug handlers are not
+# held up while it runs.
+
+case "$ACTION" in
+	ifup|ifdown|ifupdate|free)
+		[ -f /usr/share/empwifi/autoopen.sh ] && sh /usr/share/empwifi/autoopen.sh reconcile >/dev/null 2>&1 &
+		;;
+esac

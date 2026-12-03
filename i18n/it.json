@@ -28,6 +28,9 @@
         "password_too_short": "La password deve contenere almeno 8 caratteri.",
         "save_failed": "Salvataggio non riuscito",
         "load_failed": "Impossibile caricare le impostazioni",
-        "err_need_password": "Imposta una password oppure attiva \"Nessuna password richiesta\"."
+        "err_need_password": "Imposta una password oppure attiva \"Nessuna password richiesta\".",
+        "auto_open": "Apri automaticamente la pagina dei dipendenti",
+        "auto_open_desc": "Finché il router non ha connessione a Internet, i telefoni e i portatili che si collegano al suo WiFi mostrano l'avviso «Accedi alla rete», che apre la pagina dei dipendenti. Si interrompe appena il router è online, così la pagina di accesso del luogo continua a funzionare.",
+        "auto_open_failed": "Salvato, ma l'apertura automatica non è ancora stata aggiornata. Verrà applicata al prossimo cambio di rete."
     }
 }

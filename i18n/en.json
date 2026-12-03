@@ -28,6 +28,9 @@
         "password_too_short": "Password must be at least 8 characters.",
         "save_failed": "Save failed",
         "load_failed": "Failed to load settings",
-        "err_need_password": "Set a password, or enable \"No password required\"."
+        "err_need_password": "Set a password, or enable \"No password required\".",
+        "auto_open": "Open the employee page automatically",
+        "auto_open_desc": "While the router has no internet connection, phones and laptops that join its WiFi show a \"Sign in to network\" prompt that opens the employee page. It stops as soon as the router is online, so a venue's own sign-in page still works.",
+        "auto_open_failed": "Saved, but auto-open could not be switched yet. It will catch up at the next network change."
     }
 }

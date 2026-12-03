@@ -28,6 +28,9 @@
         "password_too_short": "密碼長度至少為 8 個字元。",
         "save_failed": "儲存失敗",
         "load_failed": "載入設定失敗",
-        "err_need_password": "請設定密碼，或啟用「無需密碼」。"
+        "err_need_password": "請設定密碼，或啟用「無需密碼」。",
+        "auto_open": "自動開啟員工頁面",
+        "auto_open_desc": "路由器未連上網際網路時，連接其WiFi的手機和筆電會顯示「登入網路」提示，並開啟員工頁面。路由器一旦連網即停止，因此場所本身的登入頁面仍可正常使用。",
+        "auto_open_failed": "已儲存，但自動開啟尚未切換，將在下次網路變更時生效。"
     }
 }

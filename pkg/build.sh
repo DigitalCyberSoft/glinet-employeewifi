@@ -28,6 +28,9 @@ put "$HERE/src/menu/empwifiview.json"     usr/share/oui/menu.d/empwifiview.json
 put "$HERE/src/config/empwifi"            etc/config/empwifi
 put "$HERE/src/nginx/empwifi.conf"        etc/nginx/gl-conf.d/empwifi.conf
 put "$HERE/src/public/index.html"         usr/share/empwifi/www/index.html
+put "$HERE/src/autoopen/autoopen.sh"      usr/share/empwifi/autoopen.sh
+put "$HERE/src/autoopen/probe.lua"        usr/share/empwifi/probe.lua
+put "$HERE/src/autoopen/99-empwifi"       etc/hotplug.d/iface/99-empwifi
 put "$HERE/lib-upgrade-keep.d/$PKG"       lib/upgrade/keep.d/$PKG
 
 # native admin view, pre-gzipped (host serves it via gzip_static)

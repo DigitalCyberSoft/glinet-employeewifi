@@ -75,7 +75,8 @@
           camouflage_default: true,
           camouflage_supported: false,
           banner_text: "",
-          banner_scope: "both"
+          banner_scope: "both",
+          auto_open: true
         },
         newPassword: ""
       };
@@ -115,12 +116,21 @@
           no_password: !!self.cfg.no_password,
           camouflage_default: !!self.cfg.camouflage_default,
           banner_text: self.cfg.banner_text || "",
-          banner_scope: self.cfg.banner_scope || "both"
+          banner_scope: self.cfg.banner_scope || "both",
+          auto_open: self.cfg.auto_open !== false
         };
         if (self.newPassword) args.emp_password = self.newPassword;
 
         req("admin_set_config", args).then(function (res) {
           self.saving = false;
+          // Settings were saved, but the auto-open switch could not be applied yet: say so,
+          // and reload so the page shows what is stored.
+          if (res && res.err_msg === "auto_open_failed") {
+            self.newPassword = "";
+            self.$message.error(self.$t("empwifi.auto_open_failed"));
+            self.load();
+            return;
+          }
           if (res && res.err_msg) { self.$message.error(res.err_msg); return; }
           if (res) self.cfg = res;
           self.newPassword = "";
@@ -183,6 +193,15 @@
             }
           })));
       }
+
+      rows.push(row(t("empwifi.auto_open"), t("empwifi.auto_open_desc"),
+        h("gl-switch", {
+          attrs: { size: "small" },
+          model: {
+            value: self.cfg.auto_open !== false,
+            callback: function (v) { self.$set(self.cfg, "auto_open", v); }
+          }
+        })));
 
       rows.push(row(t("empwifi.banner"), t("empwifi.banner_desc"),
         h("el-input", {

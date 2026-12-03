@@ -28,6 +28,9 @@
         "password_too_short": "密码长度至少为 8 个字符。",
         "save_failed": "保存失败",
         "load_failed": "加载设置失败",
-        "err_need_password": "请设置密码，或启用“无需密码”。"
+        "err_need_password": "请设置密码，或启用“无需密码”。",
+        "auto_open": "自动打开员工页面",
+        "auto_open_desc": "路由器未连接互联网时，连接其WiFi的手机和笔记本电脑会显示“登录网络”提示，并打开员工页面。路由器一旦联网即停止，因此场所自己的登录页面仍可正常使用。",
+        "auto_open_failed": "已保存，但自动打开尚未切换，将在下次网络变化时生效。"
     }
 }

@@ -81,6 +81,14 @@
   }
   input::placeholder { color: var(--text-hint); }
   input:focus { border-color: var(--primary); }
+  /* password field with a show/hide toggle inside its right edge */
+  .pwbox { position: relative; }
+  .pwbox input { padding-right: 42px; }
+  .pwbox .eye { position: absolute; top: 0; right: 0; width: 40px; height: 40px; padding: 0; border: none;
+    background: transparent; color: var(--text-weak); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  #filter { margin-top: 14px; }
+  button.linkbtn { margin-top: 12px; padding: 4px 0; border: none; background: transparent; color: var(--primary);
+    font-size: 13px; cursor: pointer; }
   button.primary {
     width: 100%; margin-top: 18px; height: 40px; font-size: 14px; font-weight: 600;
     color: #fff; background: var(--primary); border: none; border-radius: 4px; cursor: pointer;
@@ -113,6 +121,7 @@
   .banner.ok { background: var(--success-background); color: var(--success); }
   .banner.err { background: var(--error-background); color: var(--error); }
   .banner.info { background: var(--primary-background); color: var(--primary); }
+  .banner a { color: inherit; font-weight: 600; margin-left: 6px; white-space: nowrap; }
   .hide { display: none !important; }
   .center { text-align: center; }
   .spin { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--divider);
@@ -159,8 +168,16 @@
         <button class="ghost" id="scanBtn" data-i18n="rescan">Rescan</button>
       </div>
     </div>
+    <!-- The joined network wants a web sign-in (hotel/venue portal). Any plain-http page
+         triggers it; neverssl.com exists for exactly this and never redirects to https. -->
+    <div id="portalNote" class="banner info hide" style="margin:14px 0 0">
+      <span data-i18n="portal_needed">This network needs a web sign-in.</span><a href="http://neverssl.com/" data-i18n="portal_open">Open sign-in page</a>
+    </div>
+    <input id="filter" class="hide" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-ph="filter_networks" placeholder="Filter networks…" />
     <div id="scanState" class="muted center hide" style="padding:20px 0"><span class="spin"></span> <span data-i18n="scanning">Scanning&hellip;</span></div>
     <ul class="aps" id="aps"></ul>
+    <!-- networks that hide their name never appear in the list; join them by typing it -->
+    <button class="linkbtn" id="otherBtn" data-i18n="other_network">Other network…</button>
   </div>
 </div>
 
@@ -169,9 +186,16 @@
   <div class="modal">
     <h2 id="mTitle" style="margin:0 0 4px" data-i18n="connect">Connect</h2>
     <p class="muted" id="mName"></p>
+    <div id="mSsidWrap" class="hide">
+      <label for="mSsid" data-i18n="network_name">Network name</label>
+      <input id="mSsid" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" />
+    </div>
     <div id="mKeyWrap">
-      <label for="mKey" data-i18n="wifi_password">WiFi password</label>
-      <input id="mKey" type="password" autocomplete="off" />
+      <label for="mKey" id="mKeyLabel">WiFi password</label>
+      <div class="pwbox">
+        <input id="mKey" type="password" autocomplete="off" />
+        <button type="button" class="eye" id="mEye"></button>
+      </div>
     </div>
     <div style="display:flex;gap:10px;margin-top:16px">
       <button class="ghost" style="flex:1" id="mCancel" data-i18n="cancel">Cancel</button>
@@ -185,6 +209,7 @@
   "use strict";
   var token = sessionStorage.getItem("empwifi_token") || "";
   var pending = null; // chosen AP awaiting password
+  var otherMode = false;   // modal is for a typed-in (hidden) network rather than a listed one
   var lastAps = [];        // last scan result, re-rendered when connection state changes
   var connectedSsid = "";  // SSID we're currently connected to (from emp_status)
   var connectedSignal = null;
@@ -192,6 +217,8 @@
   var canDisconnect = false;
   var scanning = false;
   var lastJoin = null;     // {ssid,key} of the in-flight join, used to persist on success
+  var joinSeq = 0;         // bumped per join, so polling for an older join stops when a newer one starts
+  var filterText = "";     // network-list filter (the box appears once the list is long)
 
   // i18n: the admin view is translated via GL's i18n JSON; this standalone page carries its
   // own dictionary. %s markers are filled by fmt(). Static HTML text is tagged data-i18n and
@@ -237,7 +264,18 @@
       tip_load: "load %s / %s cores",
       tip_load1: "load %s / %s core",
       tip_charging: "Charging",
-      tip_on_battery: "On battery"
+      tip_on_battery: "On battery",
+      filter_networks: "Filter networks…",
+      show_password: "Show password",
+      hide_password: "Hide password",
+      portal_needed: "This network needs a web sign-in.",
+      portal_open: "Open sign-in page",
+      other_network: "Other network…",
+      network_name: "Network name",
+      password_if_any: "Password (leave empty if none)",
+      fail_key: "Wrong password for %s.",
+      fail_not_found: "%s is out of range or not broadcasting.",
+      fail_no_ip: "%s did not give the router an address. Try again or choose another network."
     },
     de: {
       title: "Mitarbeiter-WLAN",
@@ -279,7 +317,18 @@
       tip_load: "Last %s / %s Kerne",
       tip_load1: "Last %s / %s Kern",
       tip_charging: "Lädt",
-      tip_on_battery: "Akkubetrieb"
+      tip_on_battery: "Akkubetrieb",
+      filter_networks: "Netzwerke filtern…",
+      show_password: "Passwort anzeigen",
+      hide_password: "Passwort verbergen",
+      portal_needed: "Dieses Netzwerk erfordert eine Anmeldung im Browser.",
+      portal_open: "Anmeldeseite öffnen",
+      other_network: "Anderes Netzwerk…",
+      network_name: "Netzwerkname",
+      password_if_any: "Passwort (leer lassen, falls keines)",
+      fail_key: "Falsches Passwort für %s.",
+      fail_not_found: "%s ist außer Reichweite oder sendet nicht.",
+      fail_no_ip: "%s hat dem Router keine Adresse zugewiesen. Versuchen Sie es erneut oder wählen Sie ein anderes Netzwerk."
     },
     es: {
       title: "WiFi para empleados",
@@ -321,7 +370,18 @@
       tip_load: "carga %s / %s núcleos",
       tip_load1: "carga %s / %s núcleo",
       tip_charging: "Cargando",
-      tip_on_battery: "Con batería"
+      tip_on_battery: "Con batería",
+      filter_networks: "Filtrar redes…",
+      show_password: "Mostrar contraseña",
+      hide_password: "Ocultar contraseña",
+      portal_needed: "Esta red requiere iniciar sesión en el navegador.",
+      portal_open: "Abrir página de acceso",
+      other_network: "Otra red…",
+      network_name: "Nombre de la red",
+      password_if_any: "Contraseña (déjela vacía si no tiene)",
+      fail_key: "Contraseña incorrecta para %s.",
+      fail_not_found: "%s está fuera de alcance o no emite.",
+      fail_no_ip: "%s no asignó una dirección al router. Inténtelo de nuevo o elija otra red."
     },
     it: {
       title: "WiFi per i dipendenti",
@@ -363,7 +423,18 @@
       tip_load: "carico %s / %s core",
       tip_load1: "carico %s / %s core",
       tip_charging: "In carica",
-      tip_on_battery: "A batteria"
+      tip_on_battery: "A batteria",
+      filter_networks: "Filtra reti…",
+      show_password: "Mostra password",
+      hide_password: "Nascondi password",
+      portal_needed: "Questa rete richiede l'accesso tramite browser.",
+      portal_open: "Apri pagina di accesso",
+      other_network: "Altra rete…",
+      network_name: "Nome della rete",
+      password_if_any: "Password (lascia vuoto se non c'è)",
+      fail_key: "Password errata per %s.",
+      fail_not_found: "%s è fuori portata o non trasmette.",
+      fail_no_ip: "%s non ha assegnato un indirizzo al router. Riprova o scegli un'altra rete."
     },
     ja: {
       title: "従業員用WiFi",
@@ -405,7 +476,18 @@
       tip_load: "負荷 %s / %sコア",
       tip_load1: "負荷 %s / %sコア",
       tip_charging: "充電中",
-      tip_on_battery: "バッテリー駆動"
+      tip_on_battery: "バッテリー駆動",
+      filter_networks: "ネットワークを絞り込む…",
+      show_password: "パスワードを表示",
+      hide_password: "パスワードを隠す",
+      portal_needed: "このネットワークはブラウザでのサインインが必要です。",
+      portal_open: "サインインページを開く",
+      other_network: "その他のネットワーク…",
+      network_name: "ネットワーク名",
+      password_if_any: "パスワード（ない場合は空欄）",
+      fail_key: "%s のパスワードが違います。",
+      fail_not_found: "%s は圏外か、電波を出していません。",
+      fail_no_ip: "%s からルーターにアドレスが割り当てられませんでした。もう一度試すか、別のネットワークを選んでください。"
     },
     "zh-cn": {
       title: "员工WiFi",
@@ -447,7 +529,18 @@
       tip_load: "负载 %s / %s 核",
       tip_load1: "负载 %s / %s 核",
       tip_charging: "充电中",
-      tip_on_battery: "使用电池"
+      tip_on_battery: "使用电池",
+      filter_networks: "筛选网络…",
+      show_password: "显示密码",
+      hide_password: "隐藏密码",
+      portal_needed: "此网络需要在浏览器中登录。",
+      portal_open: "打开登录页面",
+      other_network: "其他网络…",
+      network_name: "网络名称",
+      password_if_any: "密码（如无请留空）",
+      fail_key: "%s 的密码错误。",
+      fail_not_found: "%s 超出范围或未广播。",
+      fail_no_ip: "%s 未给路由器分配地址。请重试或选择其他网络。"
     },
     "zh-tw": {
       title: "員工WiFi",
@@ -489,7 +582,18 @@
       tip_load: "負載 %s / %s 核",
       tip_load1: "負載 %s / %s 核",
       tip_charging: "充電中",
-      tip_on_battery: "使用電池"
+      tip_on_battery: "使用電池",
+      filter_networks: "篩選網路…",
+      show_password: "顯示密碼",
+      hide_password: "隱藏密碼",
+      portal_needed: "此網路需要在瀏覽器中登入。",
+      portal_open: "開啟登入頁面",
+      other_network: "其他網路…",
+      network_name: "網路名稱",
+      password_if_any: "密碼（若無請留空）",
+      fail_key: "%s 的密碼錯誤。",
+      fail_not_found: "%s 超出範圍或未廣播。",
+      fail_no_ip: "%s 未給路由器分配位址。請重試或選擇其他網路。"
     }
   };
   var LANG = (function () {
@@ -517,6 +621,9 @@
     var nodes = document.querySelectorAll("[data-i18n]");
     for (var i = 0; i < nodes.length; i++)
       nodes[i].textContent = t(nodes[i].getAttribute("data-i18n"));
+    var ph = document.querySelectorAll("[data-i18n-ph]");
+    for (var j = 0; j < ph.length; j++)
+      ph[j].placeholder = t(ph[j].getAttribute("data-i18n-ph"));
   }
 
   function $(id) { return document.getElementById(id); }
@@ -577,6 +684,18 @@
   function saved(ap) { return !!(ap && ap.saved); }
   function checkSvg() {
     return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  }
+  // Eye = "show password"; eye with a slash = "hide password" (the icon names the action).
+  function eyeSvg(slashed) {
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>' +
+      (slashed ? '<path d="M3 3l18 18"/>' : "") + "</svg>";
+  }
+  function setKeyVisible(on) {
+    $("mKey").type = on ? "text" : "password";
+    $("mEye").innerHTML = eyeSvg(on);
+    $("mEye").setAttribute("aria-label", on ? t("hide_password") : t("show_password"));
+    $("mEye").title = on ? t("hide_password") : t("show_password");
   }
   function keySvg() {
     // horizontal key: round bow on the left, toothed blade to the right (= "password stored")
@@ -674,23 +793,32 @@
     connectedSignal = conn && typeof s.signal === "number" ? s.signal : null;
     canDisconnect = !!(s && s.can_disconnect);
     if (connectedSsid && connectedSsid === connectingSsid) connectingSsid = "";
-    if (conn || (s && s.ssid)) {
+    // "Connected to" only while actually connected: a not-connected status can still name
+    // the last configured network.
+    if (conn) {
       $("statusLine").textContent = s.ssid ? fmt(t("status_connected_to"), s.ssid) : t("status_connected");
     } else {
       $("statusLine").textContent = t("choose");
     }
     show("disconnectBtn", conn && canDisconnect);
+    show("portalNote", conn && s.portal === true);
     renderList();
   }
 
+  // Also run every 10 s while the list is on screen (see the timer at the bottom), so a
+  // dropped uplink shows up without a reload. An expired session sends the user to login.
   function refreshStatus() {
-    rpc("emp_status", { token: token }).then(applyStatus).catch(function () {});
+    rpc("emp_status", { token: token }).then(applyStatus).catch(function (e) {
+      if (e && e.code === "unauthorized") needLogin();
+    });
   }
 
+  // The previous list stays on screen while a rescan runs (it can take several seconds);
+  // the spinner above it shows the scan is in progress.
   function scan() {
+    if (scanning) return;
     scanning = true;
     show("scanState", true);
-    $("aps").innerHTML = "";
     rpc("emp_scan", { token: token }).then(function (res) {
       scanning = false;
       show("scanState", false);
@@ -716,18 +844,25 @@
   function renderList() {
     var ul = $("aps");
     ul.innerHTML = "";
-    var seen = {}, items = [];
+    // One row per network name. Venues broadcast one name from many access points and both
+    // bands; keep the strongest, since that is the signal the router will actually get.
+    var best = {}, items = [];
     lastAps.forEach(function (ap) {
-      if (!ap.ssid || seen[ap.ssid]) return;
-      seen[ap.ssid] = 1;
-      items.push(ap);
+      if (!ap.ssid) return;
+      var cur = best[ap.ssid];
+      if (cur && (cur.signal || -999) >= (ap.signal || -999)) return;
+      if (cur) items[items.indexOf(cur)] = ap; else items.push(ap);
+      best[ap.ssid] = ap;
     });
     // Show the connected network even if this scan didn't surface it (hidden SSID, or the
     // moment right after joining, before the next rescan), so the indicator is never missing.
-    if (connectedSsid && !seen[connectedSsid]) {
+    if (connectedSsid && !best[connectedSsid]) {
       items.push({ ssid: connectedSsid, signal: connectedSignal, secured: false, synthetic: true });
-      seen[connectedSsid] = 1;
     }
+    // Long lists (conference venues) get a filter box; it stays visible while it holds text.
+    $("filter").classList.toggle("hide", items.length < 8 && !filterText);
+    var q = filterText.trim().toLowerCase();
+    if (q) items = items.filter(function (ap) { return ap.ssid.toLowerCase().indexOf(q) !== -1; });
     items.sort(function (a, b) {
       var ra = apRank(a), rb = apRank(b);
       if (ra !== rb) return ra - rb;
@@ -766,12 +901,40 @@
 
   function openKeyModal(ap, note) {
     pending = ap;
+    otherMode = false;
     $("mName").textContent = ap.ssid;
+    show("mName", true);
+    show("mSsidWrap", false);
+    $("mKeyLabel").textContent = t("wifi_password");
     $("mKey").value = "";
+    setKeyVisible(false);
     show("mKeyWrap", secured(ap));
     show("modal", true);
     if (note) banner("info", note);
     if (secured(ap)) setTimeout(function () { $("mKey").focus(); }, 50);
+  }
+
+  // A network that hides its name: type the name (and the password, if it has one).
+  function openOtherModal() {
+    pending = null;
+    otherMode = true;
+    show("mName", false);
+    show("mSsidWrap", true);
+    $("mSsid").value = "";
+    $("mKeyLabel").textContent = t("password_if_any");
+    $("mKey").value = "";
+    setKeyVisible(false);
+    show("mKeyWrap", true);
+    show("modal", true);
+    setTimeout(function () { $("mSsid").focus(); }, 50);
+  }
+
+  function submitModal() {
+    if (!otherMode) { doJoin(pending, $("mKey").value); return; }
+    var ssid = $("mSsid").value;          // not trimmed: a name can really end in a space
+    if (!ssid.trim()) { $("mSsid").focus(); return; }
+    var key = $("mKey").value;
+    doJoin({ ssid: ssid, secured: key !== "", hidden: true }, key);
   }
 
   function choose(ap) {
@@ -786,16 +949,20 @@
     var args = { token: token, ssid: ap.ssid };
     var usingSavedKey = secured(ap) && (key == null || key === "");
     if (secured(ap) && key != null && key !== "") args.key = key;
+    if (ap.hidden) args.hidden = true;
     $("mJoin").disabled = true;
+    var seq = ++joinSeq;
     rpc("emp_join", args).then(function () {
+      if (seq !== joinSeq) return;          // a newer join took over while this one was sent
       show("modal", false);
       $("mJoin").disabled = false;
       connectingSsid = ap.ssid;
       lastJoin = { ssid: ap.ssid, key: (secured(ap) && key != null && key !== "") ? key : null };
       renderList();
       banner("ok", fmt(t("connecting_to"), ap.ssid));
-      pollStatus(ap.ssid, 0);
+      pollStatus(ap, 0, usingSavedKey, seq);
     }).catch(function (e) {
+      if (seq !== joinSeq) return;
       $("mJoin").disabled = false;
       if (e.code === "unauthorized") { show("modal", false); return needLogin(); }
       // A stored key that no longer works -> fall back to asking for it.
@@ -837,17 +1004,48 @@
     }).catch(function () {});
   }
 
-  function pollStatus(ssid, n) {
-    if (n > 15) { connectingSsid = ""; refreshStatus(); return; }
+  // A join that did not go through. A wrong password (or, with no reason given, a saved one that
+  // may have stopped working) means asking for it again; otherwise say why, if the router said.
+  function joinFailed(ap, usedSavedKey, reason) {
+    connectingSsid = "";
+    renderList();          // drop the row's spinner now, not one status round trip later
+    refreshStatus();
+    // (always with the password field: a typed-in network may have been tried without one)
+    if (reason === "key") {
+      openKeyModal({ ssid: ap.ssid, secured: true, saved: ap.saved, hidden: ap.hidden }, fmt(t("fail_key"), ap.ssid));
+      return;
+    }
+    if (!reason && usedSavedKey) { openKeyModal(ap, t("saved_key_failed")); return; }
+    var msg = reason === "not-found" ? "fail_not_found" : reason === "no-ip" ? "fail_no_ip" : "join_failed";
+    banner("err", fmt(t(msg), ap.ssid));
+  }
+
+  // Poll until the router is connected to the network that was picked. "connected" alone is
+  // not enough: right after a switch the router can still report the previous network. A
+  // failure reason ends it early; the first ~4 s are skipped for that, because on firmware where
+  // the join starts in the background (4.3.x) the router can still show the previous attempt's
+  // reason. Without either, give up after ~30 s rather than leave "Connecting…" up.
+  function pollStatus(ap, n, usedSavedKey, seq) {
+    if (seq !== joinSeq) return;            // superseded by a newer join
+    if (n > 15) { joinFailed(ap, usedSavedKey, null); return; }
     rpc("emp_status", { token: token }).then(function (s) {
-      if (s && s.connected) {
-        banner("ok", fmt(t("banner_connected"), s.ssid || ssid));
+      if (seq !== joinSeq) return;
+      // Firmware that reports no SSID at all can only be checked for "connected".
+      if (s && s.connected && (!s.ssid || s.ssid === ap.ssid)) {
+        connectingSsid = "";
+        banner("ok", fmt(t("banner_connected"), s.ssid || ap.ssid));
         applyStatus(s);
-        remember(s.ssid || ssid);
+        remember(s.ssid || ap.ssid);
+      } else if (s && s.fail && n >= 2) {
+        joinFailed(ap, usedSavedKey, s.fail);
       } else {
-        setTimeout(function () { pollStatus(ssid, n + 1); }, 2000);
+        setTimeout(function () { pollStatus(ap, n + 1, usedSavedKey, seq); }, 2000);
       }
-    }).catch(function () { setTimeout(function () { pollStatus(ssid, n + 1); }, 2000); });
+    }).catch(function (e) {
+      if (seq !== joinSeq) return;
+      if (e && e.code === "unauthorized") { connectingSsid = ""; return needLogin(); }
+      setTimeout(function () { pollStatus(ap, n + 1, usedSavedKey, seq); }, 2000);
+    });
   }
 
   function needLogin() {
@@ -871,8 +1069,12 @@
   $("scanBtn").onclick = scan;
   $("disconnectBtn").onclick = disconnect;
   $("mCancel").onclick = function () { show("modal", false); };
-  $("mJoin").onclick = function () { doJoin(pending, $("mKey").value); };
-  $("mKey").addEventListener("keydown", function (e) { if (e.key === "Enter") doJoin(pending, $("mKey").value); });
+  $("mJoin").onclick = submitModal;
+  $("mKey").addEventListener("keydown", function (e) { if (e.key === "Enter") submitModal(); });
+  $("mSsid").addEventListener("keydown", function (e) { if (e.key === "Enter") $("mKey").focus(); });
+  $("otherBtn").onclick = openOtherModal;
+  $("mEye").onclick = function () { setKeyVisible($("mKey").type === "password"); $("mKey").focus(); };
+  $("filter").addEventListener("input", function () { filterText = this.value; renderList(); });
 
   // boot: if we have a token try it; otherwise probe whether a password is required
   function boot() {
@@ -893,6 +1095,10 @@
   applyStatic();
   health();
   setInterval(health, 25000);   // device temp/battery + banner refresh (system.get_status is the dashboard poll)
+  // connection state, while the list is on screen and no join is being polled
+  setInterval(function () {
+    if (token && !connectingSsid && !document.hidden && !$("main").classList.contains("hide")) refreshStatus();
+  }, 10000);
   boot();
 })();
 </script>
