@@ -39,8 +39,7 @@ The admin page — a native entry in the GL.iNet admin (Applications → Employe
 - **Opens by itself when the router is offline.** Join the router's WiFi while it has no
   internet and your phone or laptop shows "Sign in to network", which opens the employee page.
   No address to remember. It stops the moment the router is online, so a hotel's or venue's
-  own sign-in page still comes up normally. (Devices set to a fixed private-DNS or
-  DNS-over-HTTPS provider skip this prompt; `http://<router address>/wifi` always works.)
+  own sign-in page still comes up normally. See [Auto-open](#auto-open-the-sign-in-to-network-prompt).
 - **Says what happened.** A join that doesn't go through shows an error instead of
   "Connecting…" forever, with the reason where the router reports one (wrong password, out
   of range, no address); a wrong password brings the password prompt straight back. When the
@@ -55,6 +54,50 @@ The admin page — a native entry in the GL.iNet admin (Applications → Employe
   off, and set an optional **message banner** for the employee page.
 - Joins the chosen network as the router's uplink (repeater) with camouflage on.
 - That's the whole feature. No band selection, no channels, no advanced WiFi settings.
+
+## Auto-open: the "Sign in to network" prompt
+
+When the router has no internet connection, staff don't need to know any address. They join
+the router's WiFi, and their phone or laptop opens the employee page by itself:
+
+1. While joining a network, phones and laptops check whether it has internet. It's the same
+   check that brings up a hotel's or an airport's login page. While the router is offline,
+   the router answers that check itself.
+2. The device shows its sign-in prompt: Android posts a "Sign in to Wi-Fi network"
+   notification, iPhone, iPad and Mac open a sign-in sheet, and Windows and Firefox show their
+   own "sign in to the network" prompt.
+3. The prompt opens the employee page. Staff enter the employee password, pick the guest
+   network, and they're connected.
+4. As soon as the router has an internet connection, it stops answering those checks. The
+   prompt goes away, and if the guest network has its own sign-in page (hotel, conference),
+   that page comes up the normal way.
+
+On Android: the notification, and the employee page it opens in Android's sign-in window.
+
+<p align="center">
+  <img src="docs/screenshots/android-signin-notification.png" width="44%" alt="Android notification shade: Android System, Sign in to Wi-Fi network" />
+  <img src="docs/screenshots/android-signin-page.png" width="44%" alt="Android's sign-in window, served by the router at 192.168.8.1, showing the employee page's password prompt" />
+</p>
+
+Captured on Android 14 in the Android emulator (its test network is named AndroidWifi), with
+the router serving the page. For the capture, the emulator's connectivity check was pointed at
+the router's `/wifi` page, which answers with the same redirect that auto-open sends.
+
+Details:
+
+- **On by default.** Switch it off under **Applications → Employee WiFi → Open the employee
+  page automatically**.
+- **Only while offline.** It's active only while none of the router's internet connections
+  (repeater, ethernet, USB tethering, cellular) has an address.
+- **What it touches.** While active, the router's DNS answers the connectivity-check names
+  that Apple, Android, Windows and Firefox use with the router's own address, and the
+  router's web server sends those checks to the employee page. Nothing else is redirected,
+  and the employee page keeps its password.
+- **When the prompt won't appear.** Devices set to a fixed private-DNS or DNS-over-HTTPS
+  provider never ask the router, and a device that was already connected may not check again
+  until it reconnects (turn its WiFi off and on). `http://<router address>/wifi` always works.
+- **Check it on the router.** `sh /usr/share/empwifi/autoopen.sh status` shows whether it's
+  enabled, whether the router counts as online, and whether the redirect is active.
 
 ## Install (the easy way)
 
