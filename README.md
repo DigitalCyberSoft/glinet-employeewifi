@@ -45,6 +45,9 @@ The admin page — a native entry in the GL.iNet admin (Applications → Employe
 - **Points you to the venue's sign-in page.** When the network you joined wants its terms
   accepted or an access code entered (hotels, conferences), a popup at the bottom of the page
   says so, with a button that opens that page. See [Hotel and venue sign-in pages](#hotel-and-venue-sign-in-pages).
+- **Tells staff when the router has a firmware update.** A quiet line under the network list
+  asks them to let whoever manages the router know. It never installs anything. See
+  [Firmware update notice](#firmware-update-notice).
 - **Hidden networks:** "Other network…" lets you type the name of a network that doesn't
   broadcast it.
 - Long network lists get a filter box, and the password field has a show-password button.
@@ -52,7 +55,8 @@ The admin page — a native entry in the GL.iNet admin (Applications → Employe
   and CPU load (each appears only where the hardware reports it).
 - Adds an **Employee WiFi** page in the router admin (Applications) where you can set an
   employee password (none is required after installing), toggle camouflage, switch the
-  automatic opening off, and set an optional **message banner** for the employee page.
+  automatic opening or the firmware update notice off, and set an optional **message banner**
+  for the employee page.
 - Joins the chosen network as the router's uplink (repeater) with camouflage on.
 - That's the whole feature. No band selection, no channels, no advanced WiFi settings.
 
@@ -124,6 +128,30 @@ The second screenshot is an example: every venue's sign-in page looks different.
   own detection. Open any `http://` page, such as `http://neverssl.com`, and the venue's page
   appears instead.
 
+## Firmware update notice
+
+GL.iNet's admin page tells whoever logs in that new firmware is out. Staff see the employee page
+instead, so when an update is available for the router, that page shows one quiet line under the
+network list asking them to let whoever manages the router know:
+
+<p align="center">
+  <img src="docs/screenshots/wifi-firmware-notice.png" width="50%" alt="Employee page connected to Hotel Guest, with a line under the network list: This router has a firmware update. Let whoever manages it know." />
+</p>
+
+- **It never installs anything.** There is no button and no link, and the line doesn't show a
+  version or release notes. Updating stays with whoever manages the router.
+- **Where the answer comes from.** The router's own online update check, the same one GL.iNet's
+  admin page runs after login. The router runs it at most once a day while the employee page is
+  in use and the router is online (after a failed attempt it tries again an hour later), and not
+  while the uplink is showing a venue's sign-in page.
+- **Closing it with ×** hides it for that version in that browser. A newer version brings it
+  back.
+- **The admin decides.** It's on by default; switch it off under **Applications → Employee WiFi →
+  Firmware update notice**. It also stays quiet if the admin chose to ignore the router's own
+  update prompt.
+- **Check it on the router.** `cat /tmp/empwifi.fw` shows the last answer: `new <time> <version>`
+  or `none <time>`.
+
 ## Install (the easy way)
 
 It's a normal plug-in, served from this repo's GitHub Pages feed. On the router, open
@@ -163,6 +191,8 @@ Open **Applications → Employee WiFi**:
 - **Camouflage** on by default (hidden behind a disguised MAC), where the device supports it.
 - **Open the employee page automatically** on by default; switch it off if you'd rather
   staff always type the address.
+- **Firmware update notice** on by default: the employee page asks staff to tell you when the
+  router has a firmware update. Switch it off if you'd rather they didn't see it.
 - An optional **message banner**: type a short note and choose who sees it on the employee
   page (everyone, only before login, or only after login).
 
@@ -177,8 +207,9 @@ Open **Applications → Employee WiFi**:
 
 - **No build toolchain.** Lua + a little hand-written JS + JSON, packaged with `tar`/`gzip`.
   Rebuild with `./pkg/build.sh` — no npm, no webpack, no cross-compiler.
-- A **~45 KB** package, **no background process** (auto-open runs only when a network
-  interface changes).
+- A **~48 KB** package, **no background process**: auto-open runs only when a network
+  interface changes, and the firmware check runs inside the router's web server, at most once
+  a day, while the employee page is in use.
 - **Survives firmware updates**: the package keeps its own files and settings across a
   "keep settings" flash, and the networks you've saved stay saved (they live in the router's
   own repeater settings, which a "keep settings" flash carries over).
@@ -196,3 +227,6 @@ network it uses: set one on networks you don't fully trust. Auto-open only chang
 the router has no uplink: it answers the operating systems' connectivity-check hostnames with
 the router's own address, and removes that answer as soon as any uplink has an address.
 Nothing else is redirected, and the employee page keeps its password gate, if one is set.
+The firmware notice treats the answer of the router's update check as untrusted: it keeps only a
+version number (digits and dots), and the page shows its own fixed text, so a forged answer can
+at most show or hide that line.
