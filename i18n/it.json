@@ -31,6 +31,8 @@
         "err_need_password": "Imposta una password oppure attiva \"Nessuna password richiesta\".",
         "auto_open": "Apri automaticamente la pagina dei dipendenti",
         "auto_open_desc": "Finché il router non ha connessione a Internet, i telefoni e i portatili che si collegano al suo WiFi mostrano l'avviso «Accedi alla rete», che apre la pagina dei dipendenti. Si interrompe appena il router è online, così la pagina di accesso del luogo continua a funzionare.",
-        "auto_open_failed": "Salvato, ma l'apertura automatica non è ancora stata aggiornata. Verrà applicata al prossimo cambio di rete."
+        "auto_open_failed": "Salvato, ma l'apertura automatica non è ancora stata aggiornata. Verrà applicata al prossimo cambio di rete.",
+        "fw_notice": "Avviso di aggiornamento firmware",
+        "fw_notice_desc": "Quando è disponibile un aggiornamento firmware per questo router, la pagina dei dipendenti mostra una riga che chiede di avvisare chi lo gestisce. Non installa mai nulla. Il router controlla al massimo una volta al giorno mentre è online e non mostra nulla se hai scelto Ignora nell'avviso di aggiornamento del router."
     }
 }

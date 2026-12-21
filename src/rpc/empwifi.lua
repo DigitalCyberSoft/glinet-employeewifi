@@ -21,6 +21,12 @@ local TOKEN_TTL = 3600
 local MAX_TOKENS = 20          -- cap concurrent employee sessions (bounds /tmp session file)
 local FAIL_MAX = 5
 local FAIL_WINDOW = 300
+local UPGRADE_RPC = "/usr/lib/oui-httpd/rpc/upgrade"   -- GL's own firmware-upgrade RPC module
+local FW_FILE = "/tmp/empwifi.fw"        -- last answer of GL's firmware check: "new <time> <version>" | "none <time>"
+local FW_NEXT = "/tmp/empwifi.fw-next"   -- earliest time (epoch) the next check may start
+local FW_TTL = 86400                     -- an answer is good for a day
+local FW_RETRY = 3600                    -- after a failed or unfinished check, wait an hour
+local FW_OFFLINE_RETRY = 60              -- offline: try again soon, the router is usually about to connect
 
 local function tohex(s)
     return (s:gsub('.', function(c) return string.format('%02x', c:byte()) end))
@@ -224,6 +230,102 @@ local function authed(args)
     return csrf_ok() and token_valid(args and args.token)
 end
 
+-- firmware update notice -------------------------------------------------------
+--
+-- When GL has a firmware update for this router, the employee page shows one line asking staff
+-- to tell whoever manages it. Nothing here installs anything. The answer comes from GL's own
+-- `upgrade.check_firmware_online`, the call its admin UI makes after login (read from the 4.3.19
+-- and 4.3.31 MT1300 images): it fetches GL's firmware list, compares versions, and changes no
+-- settings; it only rewrites its own /tmp cache files. It makes a few HTTPS requests with 3 s
+-- timeouts, so it runs in a background timer and the page reads the cached answer: an answer is
+-- kept for a day, a failed check is retried after an hour, and an offline router is probed again
+-- after a minute. GL fetches with TLS certificate checks off (ssl_verify = false), so the answer
+-- is untrusted: only a version of digits and dots is kept, and the page shows its own fixed
+-- text, never GL's release notes.
+
+local function fw_check_supported()
+    local c = read_file(UPGRADE_RPC)
+    return c ~= nil and c:find("check_firmware_online", 1, true) ~= nil
+end
+
+local function write_file(path, data)
+    local f = io.open(path, "w")
+    if not f then
+        ngx.log(ngx.ERR, "empwifi: cannot write ", path)
+        return false
+    end
+    f:write(data)
+    f:close()
+    return true
+end
+
+local function fw_set_next(at)
+    write_file(FW_NEXT, tostring(at))
+end
+
+-- Runs in an ngx timer (cosockets allowed, no request). The cosocket calls are NOT under pcall:
+-- see the LuaJIT note in emp_health.
+local function fw_check(premature)
+    if premature then return end
+    -- Offline, GL's check returns the same shape as "no update", so tell the two apart first with
+    -- GL's own connectivity probe (a TCP connect to its track IPs, 1 s each), which its check uses.
+    local loaded, utils = pcall(require, "oui.utils")
+    if loaded and type(utils) == "table" and type(utils.get_net_status) == "function"
+        and not utils.get_net_status() then
+        fw_set_next(os.time() + FW_OFFLINE_RETRY)
+        return
+    end
+    local res = rpc.call("upgrade", "check_firmware_online", {})
+    if type(res) ~= "table" or res.err_code ~= nil then
+        -- GL's server unreachable, a venue page instead of the list, or another error: keep the
+        -- last answer and try again in an hour
+        ngx.log(ngx.WARN, "empwifi: firmware check failed: ",
+            type(res) == "table" and tostring(res.err_msg) or tostring(res))
+        fw_set_next(os.time() + FW_RETRY)
+        return
+    end
+    local v = res.version_new
+    local line
+    if v == nil or v == false or v == "" then
+        line = "none " .. os.time()
+    elseif type(v) ~= "string" or #v > 20 or not v:match("^%d+%.%d+[%.%d]*$") then
+        ngx.log(ngx.WARN, "empwifi: firmware check returned an unexpected version")
+        fw_set_next(os.time() + FW_RETRY)
+        return
+    elseif res.prompt == false then
+        -- the admin pressed Ignore on GL's own update prompt: stay quiet too
+        line = "none " .. os.time()
+    else
+        line = "new " .. os.time() .. " " .. v
+    end
+    write_file(FW_FILE, line)
+end
+
+-- The new firmware version the page should mention, or nil. Starts a background check when there
+-- is no answer yet or it is a day old, unless one started recently. While the uplink shows a venue
+-- sign-in page, GL would only fetch that page instead of its list, so no check starts then.
+local function fw_update(portal)
+    if get("fw_notice", "1") == "0" then return nil end
+    local now = os.time()
+    local st, ts, ver = (read_file(FW_FILE) or ""):match("^(%l+) (%d+) ?(%S*)")
+    local age = st and now - tonumber(ts)
+    if not (age and age >= 0 and age < FW_TTL) and not portal then
+        local nxt = tonumber(read_file(FW_NEXT) or "") or 0
+        -- a next time further ahead than any we set means the clock went back: ignore it
+        if now >= nxt or nxt > now + FW_TTL then
+            if not fw_check_supported() then
+                fw_set_next(now + FW_TTL)             -- not on this firmware: look again tomorrow
+            else
+                fw_set_next(now + FW_RETRY)           -- also holds off other workers meanwhile
+                local ok, err = ngx.timer.at(0, fw_check)
+                if not ok then ngx.log(ngx.ERR, "empwifi: cannot start the firmware check: ", tostring(err)) end
+            end
+        end
+    end
+    if st == "new" and ver ~= "" then return ver end
+    return nil
+end
+
 -- admin methods (admin session required by dispatcher) -----------------------
 
 function M.admin_get_config()
@@ -238,7 +340,9 @@ function M.admin_get_config()
         camouflage_supported = camouflage_supported(),
         banner_text = get("banner_text", ""),
         banner_scope = get("banner_scope", "both"),
-        auto_open = get("auto_open", "1") ~= "0"
+        auto_open = get("auto_open", "1") ~= "0",
+        fw_notice = get("fw_notice", "1") ~= "0",
+        fw_notice_supported = fw_check_supported()
     }
 end
 
@@ -302,6 +406,10 @@ function M.admin_set_config(args)
 
     if type(args.auto_open) == "boolean" then
         c:set(CONFIG, "global", "auto_open", args.auto_open and "1" or "0")
+    end
+
+    if type(args.fw_notice) == "boolean" then
+        c:set(CONFIG, "global", "fw_notice", args.fw_notice and "1" or "0")
     end
 
     c:commit(CONFIG)
@@ -444,7 +552,9 @@ function M.emp_status(args)
         -- why the last join failed (wrong key, not found, no address, timeout), if reported
         fail = FAIL_TYPES[res.fail_type] and res.fail_type or nil,
         -- lets the page show a Disconnect button only where the repeater supports it
-        can_disconnect = disconnect_supported()
+        can_disconnect = disconnect_supported(),
+        -- GL has a firmware update for this router (its version; the page shows fixed text)
+        fw_update = fw_update(up and res.portal == true)
     }
 end
 

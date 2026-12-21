@@ -150,6 +150,14 @@
   @media (prefers-reduced-motion: reduce) { .sheet .inner, .sheet a.cta { animation: none; } }
   /* keep the end of the network list reachable above the popup */
   body.sheet-open .wrap { padding-bottom: 220px; }
+  /* Firmware update notice: for information only (staff can't install it, only pass it on), so a
+     quiet line under the list. The popup above is kept for what they must do. */
+  .fwnote { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 12px; font-size: 12px; line-height: 1.45;
+    color: var(--text-weak); border: 1px solid var(--border); border-radius: 8px; }
+  .fwnote svg { display: block; flex: none; color: var(--text-hint); }
+  .fwnote span { flex: 1; }
+  .fwnote .x { flex: none; width: 30px; height: 30px; padding: 0; border: none; background: transparent;
+    color: var(--text-hint); font-size: 18px; line-height: 1; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -193,6 +201,15 @@
     <ul class="aps" id="aps"></ul>
     <!-- networks that hide their name never appear in the list; join them by typing it -->
     <button class="linkbtn" id="otherBtn" data-i18n="other_network">Other network…</button>
+  </div>
+
+  <!-- GL has a firmware update for this router (see .fwnote). Nothing here installs it. -->
+  <div id="fwNote" class="fwnote hide" role="status">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/><path d="M12 16.5v-9M8.5 11L12 7.5l3.5 3.5"/>
+    </svg>
+    <span data-i18n="fw_update">This router has a firmware update. Let whoever manages it know.</span>
+    <button type="button" class="x" id="fwClose" data-i18n-aria="close" aria-label="Close">&times;</button>
   </div>
 </div>
 
@@ -253,6 +270,10 @@
   var joinSeq = 0;         // bumped per join, so polling for an older join stops when a newer one starts
   var filterText = "";     // network-list filter (the box appears once the list is long)
   var portalDismissed = null; // SSID whose sign-in popup was closed; back once its portal clears and returns
+  var fwVersion = "";      // firmware version GL offers for this router (emp_status), "" when none
+  // The version whose notice was closed, kept per browser. Storage can be blocked (private
+  // browsing): then nothing counts as closed yet, which only means the line shows again.
+  var fwDismissed = (function () { try { return localStorage.getItem("empwifi_fw_dismissed") || ""; } catch (e) { return ""; } })();
 
   // i18n: the admin view is translated via GL's i18n JSON; this standalone page carries its
   // own dictionary. %s markers are filled by fmt(). Static HTML text is tagged data-i18n and
@@ -308,6 +329,7 @@
       portal_title_any: "Sign in to this network",
       portal_why: "Accept its terms or enter its access code on the sign-in page, then the internet works.",
       close: "Close",
+      fw_update: "This router has a firmware update. Let whoever manages it know.",
       other_network: "Other network…",
       network_name: "Network name",
       password_if_any: "Password (leave empty if none)",
@@ -365,6 +387,7 @@
       portal_title_any: "Bei diesem Netzwerk anmelden",
       portal_why: "Akzeptieren Sie auf der Anmeldeseite die Nutzungsbedingungen oder geben Sie den Zugangscode ein, dann funktioniert das Internet.",
       close: "Schließen",
+      fw_update: "Für diesen Router gibt es ein Firmware-Update. Geben Sie bitte der Person Bescheid, die ihn verwaltet.",
       other_network: "Anderes Netzwerk…",
       network_name: "Netzwerkname",
       password_if_any: "Passwort (leer lassen, falls keines)",
@@ -422,6 +445,7 @@
       portal_title_any: "Inicie sesión en esta red",
       portal_why: "Acepte las condiciones o introduzca el código de acceso en la página de acceso y después funcionará Internet.",
       close: "Cerrar",
+      fw_update: "Hay una actualización de firmware para este router. Avise a la persona que lo administra.",
       other_network: "Otra red…",
       network_name: "Nombre de la red",
       password_if_any: "Contraseña (déjela vacía si no tiene)",
@@ -479,6 +503,7 @@
       portal_title_any: "Accedi a questa rete",
       portal_why: "Accetta le condizioni o inserisci il codice di accesso nella pagina di accesso, poi Internet funzionerà.",
       close: "Chiudi",
+      fw_update: "È disponibile un aggiornamento firmware per questo router. Avvisa chi lo gestisce.",
       other_network: "Altra rete…",
       network_name: "Nome della rete",
       password_if_any: "Password (lascia vuoto se non c'è)",
@@ -536,6 +561,7 @@
       portal_title_any: "このネットワークにサインイン",
       portal_why: "サインインページで利用規約に同意するか、アクセスコードを入力すると、インターネットが使えるようになります。",
       close: "閉じる",
+      fw_update: "このルーターにはファームウェアの更新があります。管理している方にお知らせください。",
       other_network: "その他のネットワーク…",
       network_name: "ネットワーク名",
       password_if_any: "パスワード（ない場合は空欄）",
@@ -593,6 +619,7 @@
       portal_title_any: "登录此网络",
       portal_why: "在登录页面接受条款或输入访问码后，即可上网。",
       close: "关闭",
+      fw_update: "此路由器有可用的固件更新。请告知负责管理它的人。",
       other_network: "其他网络…",
       network_name: "网络名称",
       password_if_any: "密码（如无请留空）",
@@ -650,6 +677,7 @@
       portal_title_any: "登入此網路",
       portal_why: "在登入頁面接受條款或輸入存取碼後，即可上網。",
       close: "關閉",
+      fw_update: "此路由器有可用的韌體更新。請告知負責管理它的人。",
       other_network: "其他網路…",
       network_name: "網路名稱",
       password_if_any: "密碼（若無請留空）",
@@ -699,6 +727,13 @@
     if (on) $("portalTitle").textContent = connectedSsid ? fmt(t("portal_title"), connectedSsid) : t("portal_title_any");
     show("portalNote", on);
     document.body.classList.toggle("sheet-open", on);
+  }
+
+  // firmware update line (see .fwnote): only beside the network list, never under the sign-in
+  // popup, and not again for a version whose line was closed
+  function setFwNote() {
+    show("fwNote", !!fwVersion && fwVersion !== fwDismissed &&
+      !$("main").classList.contains("hide") && $("portalNote").classList.contains("hide"));
   }
 
   function banner(kind, msg) {
@@ -839,6 +874,7 @@
   function gotoLogin(msg) {
     show("login", true); show("main", false);
     setPortalSheet(false);
+    setFwNote();
     if (msg) banner("info", msg);
     setTimeout(function () { $("pw").focus(); }, 50);
   }
@@ -879,6 +915,8 @@
     var portal = conn && s.portal === true;
     if (!portal) portalDismissed = null;
     setPortalSheet(portal && portalDismissed !== connectedSsid);
+    fwVersion = s && typeof s.fw_update === "string" ? s.fw_update : "";
+    setFwNote();
     renderList();
   }
 
@@ -1151,6 +1189,12 @@
   $("mSsid").addEventListener("keydown", function (e) { if (e.key === "Enter") $("mKey").focus(); });
   $("otherBtn").onclick = openOtherModal;
   $("portalClose").onclick = function () { portalDismissed = connectedSsid; setPortalSheet(false); };
+  $("fwClose").onclick = function () {
+    fwDismissed = fwVersion; setFwNote();
+    // Kept so the line stays closed for this version on later visits. Where storage is blocked
+    // (private browsing) it stays closed for this visit only; nothing else depends on it.
+    try { localStorage.setItem("empwifi_fw_dismissed", fwVersion); } catch (e) { /* closed for this visit only */ }
+  };
   $("mEye").onclick = function () { setKeyVisible($("mKey").type === "password"); $("mKey").focus(); };
   $("filter").addEventListener("input", function () { filterText = this.value; renderList(); });
 

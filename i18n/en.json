@@ -31,6 +31,8 @@
         "err_need_password": "Set a password, or enable \"No password required\".",
         "auto_open": "Open the employee page automatically",
         "auto_open_desc": "While the router has no internet connection, phones and laptops that join its WiFi show a \"Sign in to network\" prompt that opens the employee page. It stops as soon as the router is online, so a venue's own sign-in page still works.",
-        "auto_open_failed": "Saved, but auto-open could not be switched yet. It will catch up at the next network change."
+        "auto_open_failed": "Saved, but auto-open could not be switched yet. It will catch up at the next network change.",
+        "fw_notice": "Firmware update notice",
+        "fw_notice_desc": "When a firmware update is available for this router, the employee page shows one line asking staff to let whoever manages it know. It never installs anything. The router checks at most once a day while it is online, and stays quiet if you chose Ignore on the router's own update prompt."
     }
 }

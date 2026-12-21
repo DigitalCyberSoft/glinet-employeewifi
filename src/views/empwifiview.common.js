@@ -76,7 +76,9 @@
           camouflage_supported: false,
           banner_text: "",
           banner_scope: "both",
-          auto_open: true
+          auto_open: true,
+          fw_notice: true,
+          fw_notice_supported: false
         },
         newPassword: ""
       };
@@ -117,7 +119,8 @@
           camouflage_default: !!self.cfg.camouflage_default,
           banner_text: self.cfg.banner_text || "",
           banner_scope: self.cfg.banner_scope || "both",
-          auto_open: self.cfg.auto_open !== false
+          auto_open: self.cfg.auto_open !== false,
+          fw_notice: self.cfg.fw_notice !== false
         };
         if (self.newPassword) args.emp_password = self.newPassword;
 
@@ -202,6 +205,18 @@
             callback: function (v) { self.$set(self.cfg, "auto_open", v); }
           }
         })));
+
+      // Only where the firmware has GL's online update check for the router to ask.
+      if (self.cfg.fw_notice_supported) {
+        rows.push(row(t("empwifi.fw_notice"), t("empwifi.fw_notice_desc"),
+          h("gl-switch", {
+            attrs: { size: "small" },
+            model: {
+              value: self.cfg.fw_notice !== false,
+              callback: function (v) { self.$set(self.cfg, "fw_notice", v); }
+            }
+          })));
+      }
 
       rows.push(row(t("empwifi.banner"), t("empwifi.banner_desc"),
         h("el-input", {

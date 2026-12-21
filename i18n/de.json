@@ -31,6 +31,8 @@
         "err_need_password": "Legen Sie ein Passwort fest oder aktivieren Sie \"Kein Passwort erforderlich\".",
         "auto_open": "Mitarbeiterseite automatisch öffnen",
         "auto_open_desc": "Solange der Router keine Internetverbindung hat, zeigen Handys und Laptops, die sich mit seinem WLAN verbinden, die Meldung „Im Netzwerk anmelden“, die die Mitarbeiterseite öffnet. Sobald der Router online ist, endet das, damit die Anmeldeseite des Hotels oder Veranstaltungsorts weiterhin funktioniert.",
-        "auto_open_failed": "Gespeichert, aber das automatische Öffnen konnte noch nicht umgestellt werden. Das geschieht bei der nächsten Netzwerkänderung."
+        "auto_open_failed": "Gespeichert, aber das automatische Öffnen konnte noch nicht umgestellt werden. Das geschieht bei der nächsten Netzwerkänderung.",
+        "fw_notice": "Hinweis auf Firmware-Updates",
+        "fw_notice_desc": "Wenn für diesen Router ein Firmware-Update verfügbar ist, zeigt die Mitarbeiterseite eine Zeile mit der Bitte, die Person zu informieren, die den Router verwaltet. Installiert wird dabei nie etwas. Der Router prüft höchstens einmal am Tag, solange er online ist, und zeigt nichts an, wenn Sie beim Update-Hinweis des Routers „Ignorieren“ gewählt haben."
     }
 }
